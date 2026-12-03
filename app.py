@@ -43,17 +43,25 @@ if archivo_excel is not None and imagen_base is not None:
 
     if st.button("✨ Estampar Nombres y Generar PDFs"):
         
-        # --- LECTURA ROBUSTA DEL EXCEL / CSV ---
+      # --- LECTURA ROBUSTA DEL EXCEL / CSV ---
         try:
             if archivo_excel.name.endswith('.xlsx'):
                 alumnos = pd.read_excel(archivo_excel)
             else:
-                # Intenta leer en UTF-8; si falla por tildes de Excel en español, usa latin1
+                # Leemos los bytes para detectar codificación y separador sin romper palabras
+                raw_bytes = archivo_excel.getvalue()
                 try:
-                    alumnos = pd.read_csv(archivo_excel, sep=None, engine='python', encoding='utf-8')
+                    texto_csv = raw_bytes.decode('utf-8-sig')
+                    codificacion = 'utf-8-sig'
                 except UnicodeDecodeError:
-                    archivo_excel.seek(0) # Rebobina el archivo en memoria
-                    alumnos = pd.read_csv(archivo_excel, sep=None, engine='python', encoding='latin1')
+                    texto_csv = raw_bytes.decode('latin1')
+                    codificacion = 'latin1'
+                
+                # Detectamos el separador real mirando solo la primera línea (encabezado)
+                primera_linea = texto_csv.splitlines()[0]
+                separador = ';' if ';' in primera_linea else ','
+                
+                alumnos = pd.read_csv(io.BytesIO(raw_bytes), sep=separador, encoding=codificacion)
         except Exception as e:
             st.error(f"⚠️ No se pudo leer el archivo. Detalle: {e}")
             st.stop()
