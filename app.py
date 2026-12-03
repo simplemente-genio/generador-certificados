@@ -22,7 +22,8 @@ st.markdown("---")
 col1, col2 = st.columns(2)
 
 with col1:
-    archivo_excel = st.file_uploader("1. Sube tu Excel (.csv) con la columna 'Nombre'", type=["csv"])
+    # Ahora aceptamos tanto .csv como .xlsx directamente
+    archivo_excel = st.file_uploader("1. Sube tu Excel (.csv o .xlsx) con la columna 'Nombre'", type=["csv", "xlsx"])
 
 with col2:
     imagen_base = st.file_uploader("2. Sube la plantilla base del diploma (.png, .jpg)", type=["png", "jpg"])
@@ -42,9 +43,27 @@ if archivo_excel is not None and imagen_base is not None:
 
     if st.button("✨ Estampar Nombres y Generar PDFs"):
         
-        alumnos = pd.read_csv(archivo_excel)
+        # --- LECTURA ROBUSTA DEL EXCEL / CSV ---
+        try:
+            if archivo_excel.name.endswith('.xlsx'):
+                alumnos = pd.read_excel(archivo_excel)
+            else:
+                # Intenta leer en UTF-8; si falla por tildes de Excel en español, usa latin1
+                try:
+                    alumnos = pd.read_csv(archivo_excel, sep=None, engine='python', encoding='utf-8')
+                except UnicodeDecodeError:
+                    archivo_excel.seek(0) # Rebobina el archivo en memoria
+                    alumnos = pd.read_csv(archivo_excel, sep=None, engine='python', encoding='latin1')
+        except Exception as e:
+            st.error(f"⚠️ No se pudo leer el archivo. Detalle: {e}")
+            st.stop()
+            
+        # Limpiar posibles espacios extra en los nombres de las columnas
+        alumnos.columns = alumnos.columns.str.strip()
         
         if 'Nombre' in alumnos.columns:
+            # Eliminar filas vacías si las hubiera
+            alumnos = alumnos.dropna(subset=['Nombre'])
             
             with st.spinner("Estampando nombres y preparando el archivo ZIP..."):
                 
@@ -93,7 +112,7 @@ if archivo_excel is not None and imagen_base is not None:
                 )
             
         else:
-            st.error("⚠️ El archivo Excel debe tener una columna llamada exactamente 'Nombre'.")
+            st.error("⚠️ El archivo debe tener una columna llamada exactamente 'Nombre'.")
             st.stop()
 
 # Firma final
