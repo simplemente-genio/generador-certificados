@@ -103,24 +103,32 @@ if archivo_excel is not None and imagen_base is not None:
             step=5
         )
 
-    # Controles para la Fecha al pie
-    st.markdown("**2. Configuración de la Fecha al Pie**")
-    incluir_fecha = st.checkbox("Estampar fecha automática al pie", value=True)
+    # Controles para la Fecha en la esquina inferior derecha
+    st.markdown("**2. Configuración de la Fecha (Esquina Inferior Derecha)**")
+    incluir_fecha = st.checkbox("Estampar fecha automática", value=True)
     
     if incluir_fecha:
         texto_fecha = st.text_input("Texto de la fecha (puedes editarlo si deseas):", value=obtener_fecha_chile())
-        col_f_y, col_f_size = st.columns(2)
+        col_f_x, col_f_y, col_f_size = st.columns(3)
+        with col_f_x:
+            pos_x_fecha = st.number_input(
+                f"Posición Horizontal (Eje X: 0 a {ancho_img} px)", 
+                min_value=0, 
+                max_value=ancho_img, 
+                value=max(0, ancho_img - 150), 
+                step=15
+            )
         with col_f_y:
             pos_y_fecha = st.number_input(
-                f"Posición Vertical Fecha (0 a {alto_img} px)", 
+                f"Posición Vertical (Eje Y: 0 a {alto_img} px)", 
                 min_value=0, 
                 max_value=alto_img, 
-                value=max(0, alto_img - 180), 
+                value=max(0, alto_img - 120), 
                 step=10
             )
         with col_f_size:
             tamano_fuente_fecha = st.number_input(
-                "Tamaño de Fuente Fecha", 
+                "Tamaño Fuente Fecha", 
                 min_value=12, 
                 max_value=120, 
                 value=30, 
@@ -140,11 +148,11 @@ if archivo_excel is not None and imagen_base is not None:
     def generar_certificado(nombre_estudiante):
         cert = img_referencia.copy()
         dibujo = ImageDraw.Draw(cert)
-        # Estampar Nombre
+        # Estampar Nombre centrado
         dibujo.text((ancho_img / 2, pos_y), nombre_estudiante, fill="#0070C0", anchor="mm", font=fuente_nombre)
-        # Estampar Fecha (en gris oscuro elegante para que armonice con el pie de página)
+        # Estampar Fecha alineada a la derecha (anchor="rm" = Right Middle)
         if incluir_fecha and texto_fecha.strip():
-            dibujo.text((ancho_img / 2, pos_y_fecha), texto_fecha.strip(), fill="#333333", anchor="mm", font=fuente_fecha)
+            dibujo.text((pos_x_fecha, pos_y_fecha), texto_fecha.strip(), fill="#333333", anchor="rm", font=fuente_fecha)
         return cert
 
     # --- VISTA PREVIA EN TIEMPO REAL ---
