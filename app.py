@@ -1,6 +1,8 @@
 import streamlit as st
 import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
+from datetime import datetime
+from zoneinfo import ZoneInfo
 import io
 import zipfile
 
@@ -47,6 +49,15 @@ def cargar_alumnos(archivo):
     df.columns = df.columns.str.strip()
     return df
 
+# Función para obtener la fecha actual de Chile en español
+def obtener_fecha_chile():
+    meses = [
+        "enero", "febrero", "marzo", "abril", "mayo", "junio",
+        "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"
+    ]
+    ahora = datetime.now(ZoneInfo("America/Santiago"))
+    return f"Temuco, {ahora.day} de {meses[ahora.month - 1]} de {ahora.year}"
+
 # 3. Lógica de Vista Previa y Generación
 if archivo_excel is not None and imagen_base is not None:
     
@@ -67,16 +78,17 @@ if archivo_excel is not None and imagen_base is not None:
         st.stop()
 
     st.markdown("---")
-    st.markdown("### 🎯 Ajuste de Posición y Tamaño del Nombre")
+    st.markdown("### 🎯 Ajuste de Posición y Tamaño")
     
-    # Abrimos la imagen una vez para conocer su alto real y poner un límite exacto al control
     img_referencia = Image.open(imagen_base).convert('RGB')
     ancho_img, alto_img = img_referencia.size
 
+    # Controles para el Nombre
+    st.markdown("**1. Configuración del Nombre**")
     col_pos, col_size = st.columns(2)
     with col_pos:
         pos_y = st.number_input(
-            f"Posición Vertical (Eje Y: 0 a {alto_img} px)", 
+            f"Posición Vertical Nombre (0 a {alto_img} px)", 
             min_value=0, 
             max_value=alto_img, 
             value=min(950, alto_img // 2), 
@@ -84,27 +96,62 @@ if archivo_excel is not None and imagen_base is not None:
         )
     with col_size:
         tamano_fuente = st.number_input(
-            "Tamaño de Fuente del Nombre", 
+            "Tamaño de Fuente Nombre", 
             min_value=20, 
             max_value=250, 
             value=70, 
             step=5
         )
 
-    # Cargar Fuente Calibri Bold
+    # Controles para la Fecha al pie
+    st.markdown("**2. Configuración de la Fecha al Pie**")
+    incluir_fecha = st.checkbox("Estampar fecha automática al pie", value=True)
+    
+    if incluir_fecha:
+        texto_fecha = st.text_input("Texto de la fecha (puedes editarlo si deseas):", value=obtener_fecha_chile())
+        col_f_y, col_f_size = st.columns(2)
+        with col_f_y:
+            pos_y_fecha = st.number_input(
+                f"Posición Vertical Fecha (0 a {alto_img} px)", 
+                min_value=0, 
+                max_value=alto_img, 
+                value=max(0, alto_img - 180), 
+                step=10
+            )
+        with col_f_size:
+            tamano_fuente_fecha = st.number_input(
+                "Tamaño de Fuente Fecha", 
+                min_value=12, 
+                max_value=120, 
+                value=30, 
+                step=2
+            )
+
+    # Cargar Fuentes
     try:
         fuente_nombre = ImageFont.truetype("CALIBRIB.TTF", tamano_fuente)
+        if incluir_fecha:
+            fuente_fecha = ImageFont.truetype("CALIBRIB.TTF", tamano_fuente_fecha)
     except OSError:
         st.error("⚠️ No se encontró 'CALIBRIB.TTF' en GitHub. Asegúrate de subir el archivo de fuente.")
         st.stop()
 
+    # Función interna para estampar un certificado
+    def generar_certificado(nombre_estudiante):
+        cert = img_referencia.copy()
+        dibujo = ImageDraw.Draw(cert)
+        # Estampar Nombre
+        dibujo.text((ancho_img / 2, pos_y), nombre_estudiante, fill="#0070C0", anchor="mm", font=fuente_nombre)
+        # Estampar Fecha (en gris oscuro elegante para que armonice con el pie de página)
+        if incluir_fecha and texto_fecha.strip():
+            dibujo.text((ancho_img / 2, pos_y_fecha), texto_fecha.strip(), fill="#333333", anchor="mm", font=fuente_fecha)
+        return cert
+
     # --- VISTA PREVIA EN TIEMPO REAL ---
+    st.markdown("---")
     st.markdown("### 👀 Vista Previa (Primer estudiante de la lista)")
     primer_nombre = str(alumnos.loc[0, 'Nombre']).strip()
-    
-    vista_previa = img_referencia.copy()
-    dibujo_previa = ImageDraw.Draw(vista_previa)
-    dibujo_previa.text((ancho_img / 2, pos_y), primer_nombre, fill="#0070C0", anchor="mm", font=fuente_nombre)
+    vista_previa = generar_certificado(primer_nombre)
     
     st.image(vista_previa, caption=f"Vista previa con: {primer_nombre}", use_container_width=True)
 
@@ -112,7 +159,7 @@ if archivo_excel is not None and imagen_base is not None:
 
     # --- GENERACIÓN MASIVA EN ZIP ---
     if st.button(f"✨ Estampar los {len(alumnos)} Nombres y Generar PDFs"):
-        with st.spinner("Estampando nombres y preparando el archivo ZIP..."):
+        with st.spinner("Estampando certificados y preparando el archivo ZIP..."):
             buffer_zip = io.BytesIO()
             
             with zipfile.ZipFile(buffer_zip, "w") as archivo_zip:
@@ -123,9 +170,7 @@ if archivo_excel is not None and imagen_base is not None:
                     barra.progress(int((i + 1) / total * 100))
                     nombre_alumno = str(fila['Nombre']).strip()
                     
-                    certificado = img_referencia.copy()
-                    dibujo = ImageDraw.Draw(certificado)
-                    dibujo.text((ancho_img / 2, pos_y), nombre_alumno, fill="#0070C0", anchor="mm", font=fuente_nombre)
+                    certificado = generar_certificado(nombre_alumno)
                     
                     buffer_pdf = io.BytesIO()
                     certificado.save(buffer_pdf, format="PDF")
