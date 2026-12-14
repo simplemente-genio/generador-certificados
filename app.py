@@ -3,6 +3,7 @@ import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 from datetime import datetime
 from zoneinfo import ZoneInfo
+import pypdfium2 as pdfium
 import io
 import zipfile
 
@@ -16,7 +17,7 @@ except FileNotFoundError:
     st.warning("⚠️ No se encontró 'banner.png' en GitHub. Sube la imagen para ver el diseño completo.")
 
 st.title("🎓 Generador Automático de Certificados COIL-UCT")
-st.write("Sube tu lista de nombres en Excel y la imagen base del diploma con el texto incorporado.")
+st.write("Sube tu lista de nombres en Excel y la plantilla base del diploma (PDF o imagen).")
 
 st.markdown("---")
 
@@ -27,7 +28,7 @@ with col1:
     archivo_excel = st.file_uploader("1. Sube tu Excel (.csv o .xlsx) con la columna 'Nombre'", type=["csv", "xlsx"])
 
 with col2:
-    imagen_base = st.file_uploader("2. Sube la plantilla base del diploma (.png, .jpg)", type=["png", "jpg"])
+    plantilla_base = st.file_uploader("2. Sube la plantilla base (.pdf, .png, .jpg)", type=["pdf", "png", "jpg", "jpeg"])
 
 # Función auxiliar para leer la planilla de forma segura
 def cargar_alumnos(archivo):
@@ -49,6 +50,19 @@ def cargar_alumnos(archivo):
     df.columns = df.columns.str.strip()
     return df
 
+# Función para cargar la plantilla (sea PDF o Imagen) en alta calidad
+def cargar_plantilla(archivo):
+    if archivo.name.lower().endswith('.pdf'):
+        pdf = pdfium.PdfDocument(archivo.getvalue())
+        pagina = pdf[0]  # Toma la primera página del PDF
+        # scale = 300/72 convierte los puntos estándar de PDF (72 dpi) a 300 DPI de impresión
+        bitmap = pagina.render(scale=300/72)
+        img = bitmap.to_pil().convert('RGB')
+        pdf.close()
+        return img
+    else:
+        return Image.open(archivo).convert('RGB')
+
 # Función para obtener la fecha actual de Chile en español
 def obtener_fecha_chile():
     meses = [
@@ -59,12 +73,12 @@ def obtener_fecha_chile():
     return f"Temuco, {ahora.day} de {meses[ahora.month - 1]} de {ahora.year}"
 
 # 3. Lógica de Vista Previa y Generación
-if archivo_excel is not None and imagen_base is not None:
+if archivo_excel is not None and plantilla_base is not None:
     
     try:
         alumnos = cargar_alumnos(archivo_excel)
     except Exception as e:
-        st.error(f"⚠️ No se pudo leer el archivo. Detalle: {e}")
+        st.error(f"⚠️ No se pudo leer el archivo Excel/CSV. Detalle: {e}")
         st.stop()
 
     if 'Nombre' not in alumnos.columns:
@@ -77,10 +91,15 @@ if archivo_excel is not None and imagen_base is not None:
         st.warning("⚠️ La columna 'Nombre' no tiene datos.")
         st.stop()
 
+    try:
+        img_referencia = cargar_plantilla(plantilla_base)
+    except Exception as e:
+        st.error(f"⚠️ No se pudo leer la plantilla base. Detalle: {e}")
+        st.stop()
+
     st.markdown("---")
     st.markdown("### 🎯 Ajuste de Posición y Tamaño")
     
-    img_referencia = Image.open(imagen_base).convert('RGB')
     ancho_img, alto_img = img_referencia.size
 
     # Controles para el Nombre
@@ -150,7 +169,7 @@ if archivo_excel is not None and imagen_base is not None:
         dibujo = ImageDraw.Draw(cert)
         # Estampar Nombre centrado
         dibujo.text((ancho_img / 2, pos_y), nombre_estudiante, fill="#0070C0", anchor="mm", font=fuente_nombre)
-        # Estampar Fecha alineada a la derecha (anchor="rm" = Right Middle)
+        # Estampar Fecha alineada a la derecha
         if incluir_fecha and texto_fecha.strip():
             dibujo.text((pos_x_fecha, pos_y_fecha), texto_fecha.strip(), fill="#333333", anchor="rm", font=fuente_fecha)
         return cert
@@ -181,7 +200,7 @@ if archivo_excel is not None and imagen_base is not None:
                     certificado = generar_certificado(nombre_alumno)
                     
                     buffer_pdf = io.BytesIO()
-                    certificado.save(buffer_pdf, format="PDF")
+                    certificado.save(buffer_pdf, format="PDF", resolution=300.0)
                     archivo_zip.writestr(f"Certificado_{nombre_alumno}.pdf", buffer_pdf.getvalue())
                     
             st.balloons()
